@@ -76,7 +76,8 @@ def report(done, order):
         checks = [l for l in lines if l.startswith(('ok ', 'FAIL '))]
         fails = [l for l in checks if l.startswith('FAIL')]
         print(('PASS ' if ok else 'FAIL ') + n + '  (%d checks, %d failed, %.0f s)' % (len(checks), len(fails), secs))
-        shown = fails + [l for l in lines[-25:] if l not in fails]
+        where = [l + '  ' + lines[i + 1].strip() for i, l in enumerate(lines[:-1]) if 'tests/test_' in l and ', line ' in l]   # where a test stopped
+        shown = fails + where + [l for l in lines[-25:] if l not in fails]
         print('\n'.join('   ' + l for l in shown)); print()
     return failed
 
