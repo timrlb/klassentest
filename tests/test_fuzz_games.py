@@ -163,12 +163,15 @@ async def book_and_check(pg, gm, qid, before, expect_alloc, flags, action, corre
     for tid in gm.tally: gm.tally[tid] += full.get(tid, 0) - old.get(tid, 0)
     gm.say('booked', qid, full, 'correction' if correction else '')
     # Undo (5 s): the button or Z, then the game must be exactly as before; the card opens again and the loop books anew.
-    if undo_ok and gm.rnd.random() < 0.12 and await pg.locator('#snack.show').count():
+    if undo_ok and gm.rnd.random() < 0.12 and await pg.locator('#snack.show:not(.held)').count():
         snap = before
         if gm.rnd.random() < 0.5: await pg.locator('#snackUndo').click()
         else: await pg.keyboard.press('z')
         await pg.wait_for_timeout(250)
         now = await pg.evaluate(GAME)
+        if now != snap and now['played'].get(qid) == e and await pg.locator('#snack.held').count():
+            # the ceremony began in between: during its race the undo bar waits and Z does nothing (Tim, 17.12.2026)
+            gm.say('undo too late, the ceremony has begun', qid); return e
         if now != snap: gm.fail('undo gives back the game as it was', qid, diff(snap, now))
         for tid in gm.tally: gm.tally[tid] -= full.get(tid, 0) - old.get(tid, 0)
         gm.undos += 1; gm.say('undo', qid)
