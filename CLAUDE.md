@@ -21,7 +21,8 @@ Hier steht nur der Kern. **Vor Arbeit an einem Thema die passenden Abschnitte in
 - Antworten auf **Deutsch, in Du-Form, knapp und handyfreundlich**: was geändert wurde und warum, plus offene Fragen. Kein Nacherzählen der Schritte.
 - Klare Aufträge direkt umsetzen. Nur bei echten Zielkonflikten kurz nachfragen, mit Empfehlung.
 - Design in Feedback-Runden: Vorschläge begründen, Entscheidungen übernehmen und dokumentieren.
-- **Nach jeder Änderung:** bauen → prüfen → testen → bei UI-Änderungen Screenshots ansehen → auf `main` committen und pushen → Deploy prüfen → fertige `index.html` als **`Klassenquiz.html`** schicken.
+- **Nach jeder Änderung:** bauen → prüfen → passende Einzeltests → bei UI-Änderungen Screenshots ansehen → auf `main` committen und pushen → Prüflauf (dort laufen alle Tests) und Deploy prüfen → fertige `index.html` als **`Klassenquiz.html`** schicken.
+- **Voller Testlauf nur einmal**, auf GitHub vor dem Veröffentlichen; lokal voll nur bei großen Umbauten (Tim, 26.12.2026).
 - **Kleinigkeiten schlank** (Texte, Fragen in Beispielquizzen, KI-Auftrag u. Ä.; Tim, 20.12.2026): direkt live, nur bauen, `check_i18n.js` und der passende Einzeltest; kein Testsystem, kein voller Testlauf, keine `Klassenquiz.html`.
 - **Mittleres bis hohes Risiko** (Fehler möglich oder schwer wiederherstellbar; Tim, 14.12.2026): erst in `klassentest` umsetzen und testen, nach Erfolg und ggf. Tims Freigabe nach `klassenquiz` übernehmen. Risiko selbst einschätzen.
 - Neue Regeln, Designentscheidungen und verworfene Ideen in die passende Datei unter `docs/`; hierher nur Grundsätzliches.
