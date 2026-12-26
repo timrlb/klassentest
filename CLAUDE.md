@@ -41,7 +41,7 @@ python3 tools/build.py                      # src/ -> index.html, sw.js
 node tools/check_i18n.js                    # Texte vollständig, Platzhalter gleich
 node tools/i18n.js set key "de" "en" "fr" "es"   # Spieltext (Plural: zweiter Schlüssel key_1); Menütext nur "de"
 node tools/i18n.js del key1 key2            # Texte löschen
-python3 tests/run.py ai_quiz joker_scoring  # einzelne Tests; ohne Namen alle, Server auf Port 8765
+python3 tests/run.py ai_quiz joker_scoring  # einzelne Tests (mit Bildern in shots/); ohne Namen alle, ca. 80 s
 npm ci && npm run typecheck                 # Typprüfung der Dateien mit // @ts-check
 npm run test:rules                          # Regel-Tests ohne Browser (ca. 5 s)
 git push origin main                        # GitHub prüft und veröffentlicht nur bei grünem Lauf
