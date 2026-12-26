@@ -98,7 +98,7 @@ async def main():
         check(errors, 'card frame and time line in the colour of the team whose turn it is', tc[0] and tc[0] == tc[1], tc)
         n1 = int(await pg.inner_text('#qclock')); await wait(pg, 1300); n2 = int(await pg.inner_text('#qclock')); await at_speed(pg, 4)
         check(errors, 'the seconds count down', 0 < n2 < n1 <= 15, n1, n2)
-        await pg.wait_for_selector('#qcount.show', timeout=40000); await wait(pg, 300)
+        await pg.wait_for_selector('#qcount.show', timeout=40000); await at_speed(pg, 1); await wait(pg, 300)
         await pg.screenshot(path=SH + '03_last5.png')
         big = await pg.inner_text('#qcount')
         check(errors, 'last 5 s: big number', big in ['1', '2', '3', '4', '5'], big)
