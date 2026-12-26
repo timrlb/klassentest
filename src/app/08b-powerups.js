@@ -75,14 +75,15 @@ function puUsable(tm, kind) {
 async function openPowerUp(tm) {
   const p = puOf(tm); if (!p) return;
   const u = p.armed ? { ok: false, why: tg('puArmed') } : puUsable(tm, p.kind);
-  // Short and big: readable on the projector from the back of the room.
+  // Short and big: readable on the projector from the back of the room. A line below only if it does not work now (one reason)
+  // or if a joker would be given up (Tim, 26.12.2026: when it works, the button says enough).
+  const note = !u.ok ? u.why : p.kind === 'swap' && isJoker(activeItem) ? tg('puSwapJoker', { n: baseValue(activeItem) }) : '';
   const body = h('div', { class: 'pu-modal pk-' + p.kind },
     puIdleEmblem(p.kind),
     h('div', { class: 'pu-modal-team', style: teamVars(tm) }, tm.name),
     h('h3', null, puName(p.kind)),
     h('p', { class: 'pu-modal-desc' }, tg(puDescKey(p.kind))),
-    h('p', { class: 'pu-modal-when' + (u.ok ? '' : ' why') }, !u.ok ? u.why
-      : p.kind === 'swap' && isJoker(activeItem) ? tg('puSwapJoker', { n: baseValue(activeItem) }) : tg(PU[p.kind].when)));
+    note ? h('p', { class: 'pu-modal-when' + (u.ok ? '' : ' why') }, note) : null);
   const actions = u.ok ? [{ label: tg('puLater'), value: null }, { label: tg('puUseNow'), kind: 'primary', value: 'use' }]
     : p.armed ? [{ label: tg('puTakeBack'), value: 'back' }, { label: tg('close'), kind: 'primary', value: null }]
     : [{ label: tg('close'), kind: 'primary', value: null }];
