@@ -16,14 +16,16 @@ CHROME = os.environ.get('KQ_CHROME') or next((p for p in ('/usr/bin/google-chrom
 # for it: it is built into every page they open. KQ_SPEED=1 = real time. Real time stays where the clock is not the app's:
 # the undo bar (5 s to tap it: a busy machine was too slow for a shortened one, which made fuzz_games fail; it waits
 # SNACK_MS here, `window.__snackFast = true` lets it go in time) and the limit for opening the database (except ?hang=).
-# SPEEDS: tests that look at moments that pass by themselves (the draw, the race, the big number of the countdown) run slower,
-# sound in real time (exact times on the audio clock, which cannot be sped up).
-SPEEDS = {'sound': 1, 'fuzz_games': 32, 'lesson_start': 4, 'live_ceremony': 4, 'pass': 4, 'powerups_show': 4}
+# Tests that look at a moment that passes by itself (the draw, the race, the big number of the countdown) play it in real time:
+# `await at_speed(pg, 1)` before it, `await at_speed(pg)` after it. SPEEDS: sound in real time as a whole (exact times on the
+# audio clock, which cannot be sped up), the random games faster (the rules and points count there, not the looks).
+SPEEDS = {'sound': 1, 'fuzz_games': 32}
 _script = pathlib.Path(sys.argv[0]).stem; NAME = _script.removeprefix('test_')
 SPEED = 1.0 if _script == NAME else min(float(os.environ.get('KQ_SPEED') or SPEEDS.get(NAME, 16)), SPEEDS.get(NAME, 16))
 SNACK_MS = 20000
-FAST_JS = '''(() => { const K = %s, rn = performance.now.bind(performance), p0 = rn(), rd = Date.now, d0 = rd();
-  performance.now = () => p0 + (rn() - p0) * K; Date.now = () => Math.round(d0 + (rd() - d0) * K);
+FAST_JS = '''(() => { let K = %s, p0 = performance.now(), n0 = p0, d0 = Date.now(), m0 = p0; const rn = performance.now.bind(performance);
+  performance.now = () => n0 + (rn() - p0) * K; Date.now = () => Math.round(d0 + performance.now() - m0);
+  window.__speed = k => { const now = performance.now(); p0 = rn(); n0 = now; K = k; };   // goes on from the same time
   const st = window.setTimeout.bind(window), si = window.setInterval.bind(window);
   const real = (f, ms) => typeof f !== 'function' ? 0 : f.name === 'hideSnack' ? (window.__snackMs = ms, window.__snackFast ? 0 : %d)
     : ms >= 1000 && !location.search.includes('hang=') && String(f).includes("new Error('timeout')") ? ms : 0;
@@ -38,6 +40,12 @@ async def _speed_up(pg):
     # the browser keeps the rate over reloads and new addresses in this page
     pg._kq_cdp = await pg.context.new_cdp_session(pg)
     await pg._kq_cdp.send('Animation.enable'); await pg._kq_cdp.send('Animation.setPlaybackRate', {'playbackRate': SPEED})
+
+async def at_speed(pg, k=None):
+    """From now on the page's clock runs k times as fast (none given: as usual); not faster than usual. A reload brings back the usual one."""
+    if SPEED == 1: return
+    k = min(k or SPEED, SPEED)
+    await pg.evaluate('k => window.__speed(k)', k); await pg._kq_cdp.send('Animation.setPlaybackRate', {'playbackRate': k})
 
 def _install_speed():
     new_context, ctx_page, br_page, pause = Browser.new_context, BrowserContext.new_page, Browser.new_page, Page.wait_for_timeout
