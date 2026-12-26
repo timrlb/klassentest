@@ -256,19 +256,18 @@ const Sound = (() => {
       out = null;
     },
     /** The last seconds of a countdown (called with up to 8 s left): a tick at 5…1 and the end sound when it runs out.
-     *  left: ms on the countdown, lead: ms until it starts running (it waits while the card zooms in).
+     *  endsAt: when it runs out, on the clock of performance.now().
      *  Returns the countdown ({ over: true } once it was stopped), null when the sound is off. */
-    countdown(left, lead) {
+    countdown(endsAt) {
       stopCountdown();
-      if (!settings.sound || !(left > 0)) return null;
-      const t0 = performance.now(), end = (lead > 0 ? lead : 0) + left, p = cd = { over: false, how: '', src: null, timer: 0 };
-      const at = () => TRACK.lead + 5 - (end - (performance.now() - t0)) / 1000;
+      if (!settings.sound) return null;
+      const at = () => TRACK.lead + 5 - (endsAt - performance.now()) / 1000, p = cd = { over: false, how: '', src: null, timer: 0, at };
       const go = () => { if (!p.over) byMedia(p, at); };
       makeTrack().then(ok => { if (!ok || p.over) return; if (at() < 0) p.timer = setTimeout(go, -at() * 1000); else go(); });
       return p;
     },
     stopCountdown,
-    context() { return ctx; }, track() { return { el: track.el, buffer: track.buffer, lead: TRACK.lead, how: cd && cd.how }; }, makeTrack   // for tests
+    context() { return ctx; }, track() { return { el: track.el, buffer: track.buffer, lead: TRACK.lead, how: cd && cd.how, at: cd && cd.at() }; }, makeTrack   // for tests
   };
 })();
 

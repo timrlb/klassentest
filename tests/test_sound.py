@@ -46,10 +46,11 @@ TRACK = r'''async (code) => {
   let off = 0; for (let i = 0; i < d.length; i++) off = Math.max(off, Math.abs(d[i] - g[i]));
   return { on, lead, secs: el.duration, frames: d.length - g.length, off };
 }'''
-# In the app: where the recording is at each moment the big number changes (5, 4 …), and what Web Audio was asked to play.
+# In the app: at each moment the big number changes (5, 4 …), where the recording is and where the countdown is (track().at; the
+# picture may come late on a busy machine), and what Web Audio was asked to play.
 WATCH = r'''() => { window.__n = []; window.__src = []; const num = document.getElementById('qcount');
-  new MutationObserver(() => { const x = num.textContent, s = __cq.Sound.track(); if (x && (!__n.length || __n[__n.length - 1][0] !== +x)) __n.push([+x, s.el.currentTime, s.el.paused, s.how, performance.now()]); }).observe(num, { childList: true });
-  const st = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (w, o) { if (this.buffer && this.buffer.duration > 5) __src.push([w - this.context.currentTime, o, performance.now()]); return st.apply(this, arguments); }; }'''
+  new MutationObserver(() => { const x = num.textContent, s = __cq.Sound.track(); if (x && (!__n.length || __n[__n.length - 1][0] !== +x)) __n.push([+x, s.el.currentTime, s.el.paused, s.how, performance.now(), s.at]); }).observe(num, { childList: true });
+  const st = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (w, o) { if (this.buffer && this.buffer.duration > 5) __src.push([w - this.context.currentTime, o, __cq.Sound.track().at]); return st.apply(this, arguments); }; }'''
 
 RECOVER = r'''async (code) => {
   const S = new Function('settings', code + '\nreturn Sound;')({ sound: true }), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -71,26 +72,24 @@ async def question(b, before='', secs=8):
     if before: await pg.evaluate(before)
     await start_game(pg); await open_tile(pg, pg.locator('#board .tile:not(.played)').first, calm=False)
     return pg
-number = lambda n: '__n.some(x => x[0] === %d)' % n
+number = lambda n: '__n.some(x => x[0] <= %d)' % n   # or already past it: a busy machine can skip a number
 over = 'document.getElementById("qtimer").classList.contains("t-over")'
-# recording at 3 s when the number changes to 5, at 4 s for the 4 … (a busy machine shows the number late, never early)
-in_time = lambda rows: all(-0.1 < at - (8 - n) < 0.25 for n, at, *_ in rows)
+# the recording is where the countdown is; the 5 shows from 3 s on, the 4 from 4 s …, never earlier
+in_time = lambda rows: all(abs(x[1] - x[5]) < 0.12 and x[5] > 8 - x[0] - 0.05 for x in rows)
 
 async def in_step(b):
     pg = await question(b)
     await pg.wait_for_function(number(4)); await pg.evaluate('() => { const t = performance.now(); while (performance.now() - t < 1300); }')   # the page hangs for 1.3 s
     await pg.wait_for_function(over); n = await pg.evaluate('__n'); drift = [round((x[4] - n[0][4]) / 1000 - (x[1] - n[0][1]), 3) for x in n]
     check(errors, 'countdown: the recording never stops or jumps, also while the page is stuck', max(map(abs, drift)) < 0.1, drift)
-    # the 3 came late: the page was stuck when it was due
-    check(errors, 'countdown: the recording runs in step with the numbers', [x[0] for x in n][:2] == [5, 4] and n[-1][0] == 1 and in_time([x for x in n if x[0] != 3]) and all(x[3] == 'media' and not x[2] for x in n), n)
+    check(errors, 'countdown: the recording runs in step with the numbers', len(n) >= 3 and in_time(n) and all(x[3] == 'media' and not x[2] for x in n), n)
     check(errors, 'countdown: Web Audio stays out of it', await pg.evaluate('__src.length') == 0)
     await pg.close()
 
 async def fallback(b, label, before):
     pg = await question(b, before)
     await pg.wait_for_function(number(5)); r = await pg.evaluate('({ src: __src, n: __n[0], how: __cq.Sound.track().how, paused: __cq.Sound.track().el.paused })')
-    at = r['src'] and r['src'][0][1] + (r['n'][4] - r['src'][0][2]) / 1000 - r['src'][0][0]   # where Web Audio is in the recording at the 5
-    check(errors, label, len(r['src']) == 1 and r['how'] == 'webaudio' and in_time([[5, at]]), r)
+    check(errors, label, len(r['src']) == 1 and r['how'] == 'webaudio' and abs(r['src'][0][1] - r['src'][0][0] - r['src'][0][2]) < 0.05 and r['src'][0][2] < 3, r)
     await pg.close()
 async def no_player(b): await fallback(b, 'countdown: media player refused, Web Audio plays the recording at the right place', "() => { HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException('no', 'NotAllowedError')); }")
 async def stuck_player(b): await fallback(b, 'countdown: media player does not start, Web Audio takes over before the first tick', '() => { HTMLMediaElement.prototype.play = () => new Promise(() => {}); }')
