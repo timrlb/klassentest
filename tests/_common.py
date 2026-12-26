@@ -1,5 +1,6 @@
 """Shared settings for the browser tests. Screenshots go to shots/ (not committed)."""
-import os, pathlib, re
+import os, pathlib, re, sys
+from playwright.async_api import Browser, BrowserContext, Page
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 URL = os.environ.get('KQ_URL', 'http://localhost:8765/index.html')
 SHOTS = str(ROOT / 'shots') + '/'
@@ -8,6 +9,61 @@ os.makedirs(SHOTS, exist_ok=True)
 # The current version of the sample quizzes (meta.seed): a device with it gets no samples added on start.
 SEED_VERSION = int(re.search(r'const SEED_VERSION = (\d+);', (ROOT / 'src' / 'app' / '04-model.js').read_text(encoding='utf-8')).group(1))
 CHROME = os.environ.get('KQ_CHROME') or next((p for p in ('/usr/bin/google-chrome', '/opt/pw-browsers/chromium') if os.path.exists(p)), None)
+
+# Time in the page (Dec 2026): the tests spent 89 % of their time waiting for animations and pauses. So the page's clock runs
+# KQ_SPEED times as fast: timers, clocks and requestAnimationFrame by the script below, CSS and Web Animations by the browser,
+# and the tests' own pauses are shortened alike. Every animation still runs to its end, in the same order. Tests need nothing
+# for it: it is built into every page they open. KQ_SPEED=1 = real time. Real time stays where the clock is not the app's:
+# the undo bar (5 s to tap it: a busy machine was too slow for a shortened one, which made fuzz_games fail; it waits
+# SNACK_MS here, `window.__snackFast = true` lets it go in time) and the limit for opening the database (except ?hang=).
+# SPEEDS: tests that look at moments that pass by themselves (the draw, the race, the big number of the countdown) run slower,
+# sound in real time (exact times on the audio clock, which cannot be sped up).
+SPEEDS = {'sound': 1, 'fuzz_games': 32, 'lesson_start': 4, 'live_ceremony': 4, 'pass': 4, 'powerups_show': 4}
+_script = pathlib.Path(sys.argv[0]).stem; NAME = _script.removeprefix('test_')
+SPEED = 1.0 if _script == NAME else min(float(os.environ.get('KQ_SPEED') or SPEEDS.get(NAME, 16)), SPEEDS.get(NAME, 16))
+SNACK_MS = 20000
+FAST_JS = '''(() => { const K = %s, rn = performance.now.bind(performance), p0 = rn(), rd = Date.now, d0 = rd();
+  performance.now = () => p0 + (rn() - p0) * K; Date.now = () => Math.round(d0 + (rd() - d0) * K);
+  const st = window.setTimeout.bind(window), si = window.setInterval.bind(window);
+  const real = (f, ms) => typeof f !== 'function' ? 0 : f.name === 'hideSnack' ? (window.__snackMs = ms, window.__snackFast ? 0 : %d)
+    : ms >= 1000 && !location.search.includes('hang=') && String(f).includes("new Error('timeout')") ? ms : 0;
+  window.setTimeout = (f, ms, ...a) => st(f, real(f, ms) || (ms || 0) / K, ...a);
+  window.setInterval = (f, ms, ...a) => si(f, (ms || 0) / K, ...a);
+  const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = f => raf(() => f(performance.now())); })()''' % (SPEED, SNACK_MS)
+
+async def _speed_up(pg):
+    # the browser keeps the rate over reloads and new addresses in this page
+    pg._kq_cdp = await pg.context.new_cdp_session(pg)
+    await pg._kq_cdp.send('Animation.enable'); await pg._kq_cdp.send('Animation.setPlaybackRate', {'playbackRate': SPEED})
+
+def _install_speed():
+    new_context, ctx_page, br_page, pause = Browser.new_context, BrowserContext.new_page, Browser.new_page, Page.wait_for_timeout
+    async def context(self, **kw):
+        ctx = await new_context(self, **kw)
+        if kw.get('java_script_enabled') is not False: await ctx.add_init_script(FAST_JS)
+        return ctx
+    async def page(self):
+        pg = await ctx_page(self); await _speed_up(pg); return pg
+    async def page_alone(self, **kw):
+        pg = await br_page(self, **kw); await pg.add_init_script(FAST_JS); await _speed_up(pg); return pg
+    async def wait(self, ms): await pause(self, ms / SPEED)
+    Browser.new_context, BrowserContext.new_page, Browser.new_page, Page.wait_for_timeout = context, page, page_alone, wait
+if SPEED != 1: _install_speed()
+
+def part(items):
+    """The share of this process when run.py splits a long test (KQ_PART=1/2: every second item from the first), else all."""
+    k, n = (int(x) for x in (os.environ.get('KQ_PART') or '1/1').split('/'))
+    return list(items)[k - 1::n]
+
+# Pictures (shots/) only when someone will look at them: single tests make them, the run of all tests does not (KQ_SHOTS=0).
+if os.environ.get('KQ_SHOTS') == '0':
+    from playwright.async_api import Locator
+    def _no_file(cls):
+        shot = cls.screenshot
+        async def screenshot(self, **kw):
+            if NAME == 'light_only' or 'path' not in kw: return await shot(self, **kw)   # measures the brightness of the picture
+        cls.screenshot = screenshot
+    _no_file(Page); _no_file(Locator)
 
 def check(errors, label, ok, *info):
     """Prints one expectation and records it as an error when it fails, so the test ends with a non-empty error list."""
