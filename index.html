@@ -1727,7 +1727,7 @@ de: {
   puWhyNone: "Keine andere Frage mehr offen.",
   puWhyPassed: "Nicht mehr, die Frage wurde weitergegeben.",
   puWhyQuestion: "Erst auf der Fragekarte, wenn {name} dran ist.",
-  puWhyTf: "Nicht bei Wahr/Falsch-Fragen.",
+  puWhyTf: "Nicht bei Wahr/Falsch oder nur zwei Optionen.",
   puWhyTried: "Nicht mehr nach einem Antwortversuch.",
   puWhyTurn: "Erst wenn {name} dran ist, vor der Fragenwahl.",
   questionLabel: "Frage",
@@ -1938,7 +1938,7 @@ en: {
   puWhyNone: "No other question left.",
   puWhyPassed: "Not any more, the question was passed on.",
   puWhyQuestion: "Only on the question card, on {name}'s turn.",
-  puWhyTf: "Not for true/false questions.",
+  puWhyTf: "Not for true/false or only two options.",
   puWhyTried: "Not after an answer was given.",
   puWhyTurn: "Only on {name}'s turn, before choosing.",
   questionsN: "{n} questions",
@@ -2104,7 +2104,7 @@ fr: {
   puWhyNone: "Plus aucune autre question.",
   puWhyPassed: "Plus maintenant, la question a été passée.",
   puWhyQuestion: "Seulement sur la carte, au tour de {name}.",
-  puWhyTf: "Pas pour les questions vrai/faux.",
+  puWhyTf: "Pas pour vrai/faux ni avec deux options.",
   puWhyTried: "Plus après une réponse.",
   puWhyTurn: "Seulement au tour de {name}, avant le choix.",
   questionsN: "{n} questions",
@@ -2270,7 +2270,7 @@ es: {
   puWhyNone: "No queda otra pregunta.",
   puWhyPassed: "Ya no, la pregunta se ha pasado.",
   puWhyQuestion: "Solo en la tarjeta, en el turno de {name}.",
-  puWhyTf: "No en preguntas de verdadero/falso.",
+  puWhyTf: "No con verdadero/falso ni con solo dos opciones.",
   puWhyTried: "Ya no después de una respuesta.",
   puWhyTurn: "Solo en el turno de {name}, antes de elegir.",
   questionsN: "{n} preguntas",
@@ -7973,10 +7973,12 @@ function puUsableAt(st, tm, kind, ui) {
   const ps = passOf(st, id);
   if (kind === 'second' && ps && ps.teams.length) return { ok: false, why: 'puWhyPassed' };
   if (kind === 'swap' && triedYetAt(st, id)) return { ok: false, why: 'puWhyTried' };
+  // Never with true/false or two options, not after "Keine Antwort" either (Tim, 26.12.2026).
+  if (kind === 'second' && (it.type === 'tf' || (it.type === 'mc' && optionsOk(it).length < 3))) return { ok: false, why: 'puWhyTf' };
   if (kind === 'second' && tapsOptionsAt(st, id)) {
-    if (!(ps && ps.miss)) return it.type === 'tf' ? { ok: false, why: 'puWhyTf' } : { ok: false, why: 'puWhyMiss' };
+    if (!(ps && ps.miss)) return { ok: false, why: 'puWhyMiss' };
     if (optionsLeftAt(st, id) < 2) return { ok: false, why: 'puWhyTf' };
-  } else if (kind === 'second' && (it.type === 'tf' || (it.type === 'mc' && it.opts.filter(o => o.t.trim()).length < 3))) return { ok: false, why: 'puWhyTf' };
+  }
   // A joker question may be swapped too (Tim, Dec 2026): the team gives up the double, the joker stays on the question left open.
   if (kind === 'swap' && !swapPool(st, id).length) return { ok: false, why: 'puWhyNone' };
   return { ok: true };
@@ -8128,8 +8130,8 @@ function answerEvent(r, type) { return /** @type {any} */ (r.events.find(ev => e
 // options: never). The team that gets it answers for the full value with joker and turbo (the turbo of the team on turn
 // counts for every team that answers, as with stealing) and half the time (at least 10 s). Whose turn it is does not change:
 // afterwards the team after the one on turn is up, a pass counts as nobody's turn (power-up rounds, fair by turns).
-// Second chance: only before the first pass; with options it needs a wrong tap first and at least two options left, so the
-// struck option counts as a try. Swap: only before the first try.
+// Second chance: only before the first pass; with options it needs a wrong tap (or "Keine Antwort") first and at least two
+// options left, so the struck option counts as a try; never with true/false or two options. Swap: only before the first try.
 // Game state: pass { id, teams (passed to, in order), struck (option indexes), miss (the team holding it answered wrong) }
 // until the next answer; the answer records the teams as ps.
 
@@ -8198,7 +8200,7 @@ function tapOptionAt(st, id, i) {
 /** Can the team holding a question with options give up ("Keine Antwort")? The button shows once the time is up. @param {RuleState} st @param {string} id */
 function canNoAnswerAt(st, id) { const p = passOf(st, id); return tapsOptionsAt(st, id) && !(p && p.miss); }
 /** "Keine Antwort": the team holding a question with options gives no answer. Nothing is struck, but it may not tap any
- *  more; like a wrong tap it can be passed on (or a second chance used), otherwise it ends without points.
+ *  more; like a wrong tap it can be passed on (or, with three options or more, a second chance used), otherwise it ends without points.
  *  @param {RuleState} st @param {string} id @returns {{ end: boolean, team: string | null } | null} */
 function noAnswerAt(st, id) {
   if (!canNoAnswerAt(st, id)) return null;

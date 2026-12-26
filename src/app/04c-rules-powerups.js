@@ -207,10 +207,12 @@ function puUsableAt(st, tm, kind, ui) {
   const ps = passOf(st, id);
   if (kind === 'second' && ps && ps.teams.length) return { ok: false, why: 'puWhyPassed' };
   if (kind === 'swap' && triedYetAt(st, id)) return { ok: false, why: 'puWhyTried' };
+  // Never with true/false or two options, not after "Keine Antwort" either (Tim, 26.12.2026).
+  if (kind === 'second' && (it.type === 'tf' || (it.type === 'mc' && optionsOk(it).length < 3))) return { ok: false, why: 'puWhyTf' };
   if (kind === 'second' && tapsOptionsAt(st, id)) {
-    if (!(ps && ps.miss)) return it.type === 'tf' ? { ok: false, why: 'puWhyTf' } : { ok: false, why: 'puWhyMiss' };
+    if (!(ps && ps.miss)) return { ok: false, why: 'puWhyMiss' };
     if (optionsLeftAt(st, id) < 2) return { ok: false, why: 'puWhyTf' };
-  } else if (kind === 'second' && (it.type === 'tf' || (it.type === 'mc' && it.opts.filter(o => o.t.trim()).length < 3))) return { ok: false, why: 'puWhyTf' };
+  }
   // A joker question may be swapped too (Tim, Dec 2026): the team gives up the double, the joker stays on the question left open.
   if (kind === 'swap' && !swapPool(st, id).length) return { ok: false, why: 'puWhyNone' };
   return { ok: true };
