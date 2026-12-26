@@ -1,6 +1,6 @@
 """Shared settings for the browser tests. Screenshots go to shots/ (not committed)."""
 import os, pathlib, re, sys
-from playwright.async_api import Browser, BrowserContext, Page
+from playwright.async_api import Browser, BrowserContext, Error, Page
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 URL = os.environ.get('KQ_URL', 'http://localhost:8765/index.html')
 SHOTS = str(ROOT / 'shots') + '/'
@@ -31,6 +31,9 @@ FAST_JS = '''(() => { const K = %s, rn = performance.now.bind(performance), p0 =
   window.setInterval = (f, ms, ...a) => si(f, (ms || 0) / K, ...a);
   const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = f => raf(() => f(performance.now())); })()''' % (SPEED, SNACK_MS)
 
+WAIT_JS = '''ms => new Promise(done => setTimeout(() => { const end = setTimeout(done, 8000);   // 8000: a page in the background draws nothing
+  requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(end); setTimeout(done, 0); })); }, ms))'''
+
 async def _speed_up(pg):
     # the browser keeps the rate over reloads and new addresses in this page
     pg._kq_cdp = await pg.context.new_cdp_session(pg)
@@ -41,12 +44,18 @@ def _install_speed():
     async def context(self, **kw):
         ctx = await new_context(self, **kw)
         if kw.get('java_script_enabled') is not False: await ctx.add_init_script(FAST_JS)
+        else: ctx._kq_no_js = True
         return ctx
     async def page(self):
         pg = await ctx_page(self); await _speed_up(pg); return pg
     async def page_alone(self, **kw):
         pg = await br_page(self, **kw); await pg.add_init_script(FAST_JS); await _speed_up(pg); return pg
-    async def wait(self, ms): await pause(self, ms / SPEED)
+    async def wait(self, ms):
+        # The page itself waits, on its own clock, and then for two pictures: whatever the app had planned within this time has
+        # run and is drawn, also on a busy machine (a pause measured outside was too short there: 4 of 5 runs needed a retry).
+        if getattr(self.context, '_kq_no_js', False): return await pause(self, ms)
+        try: await self.evaluate(WAIT_JS, ms)
+        except Error: await pause(self, ms / SPEED)   # the page was left meanwhile
     Browser.new_context, BrowserContext.new_page, Browser.new_page, Page.wait_for_timeout = context, page, page_alone, wait
 if SPEED != 1: _install_speed()
 
@@ -82,9 +91,9 @@ FRAME_JS = '''(el) => { const bg = el.style.getPropertyValue('--back'), w = el.o
 # D6 (Etappe 4, Dec 2026): wait for the app instead of fixed times. __cq.idle() is true when the screen is calm: nothing
 # scheduled in the flow (messages after an award, roulette, podium, joker and power-up moments), no flying points, no
 # finite animation running. Waiting for it is as fast as the app on a quiet machine and still right on a busy one.
-# Calm for 100 ms on end, so a callback that runs right after an animation (e.g. the next step) is not missed.
+# Calm for 100 ms and three pictures on end, so a callback that runs right after an animation (e.g. the next step) is not missed.
 IDLE_JS = '''(() => { const t = performance.now(); if (!(window.__cq && __cq.idle())) { window.__calm = 0; return false; }
-  window.__calm = window.__calm || t; return t - window.__calm >= 100; })()'''
+  if (!window.__calm) { window.__calm = t; window.__calmN = 0; } return ++window.__calmN > 3 && t - window.__calm >= 100; })()'''
 async def idle(pg, timeout=30000):
     await pg.evaluate('window.__calm = 0')
     await pg.wait_for_function(IDLE_JS, timeout=timeout)

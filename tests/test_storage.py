@@ -173,7 +173,7 @@ async def main():
         check(errors, 'failed write: not in the database yet', 'i3' not in raw['data']['game:qOld']['played'])
         await pg.evaluate('() => { window.__failing = false; }')
         # the next try comes after 2, 4, 8 … s: look until it is there (a fixed 4.5 s was too short on a busy machine)
-        for _ in range(40):
+        for _ in range(120):
             raw = await pg.evaluate(READ_IDB)
             if 'i3' in raw['data']['game:qOld']['played']: break
             await pg.wait_for_timeout(500)
